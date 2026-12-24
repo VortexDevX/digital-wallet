@@ -23,6 +23,8 @@ Tests use an isolated temporary database and five worker threads with separate c
 
 ## Deploy to Render
 
+If runtime logs show `EACCES: permission denied, mkdir '/var/data'`, attach a persistent disk at `/var/data` to match `WALLET_DB`. For a temporary assessment demo without a disk, set `WALLET_DB=./data/wallet.sqlite`. That demo storage resets on redeploys and restarts.
+
 In Render, choose **New → Blueprint**, connect this repository and review the paid Starter service and 1 GB disk before applying. The root `render.yaml` selects Node 24.13.0, tests and builds the app, then starts Next.js on Render's assigned port.
 
 One instance owns `/var/data/wallet.sqlite`. Its WAL files stay on the same disk. To check persistence, record a demo payment, restart the service and verify the reference still appears and the audit passes.

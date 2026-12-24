@@ -69,25 +69,46 @@ export default function Page() {
     [message, setMessage] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const [toast, setToast] = useState<{
+    text: string;
+    kind: string;
+    id: number;
+  }>();
+  const notify = useCallback((text: string, kind = "success") => {
+    setToast({ text, kind, id: Date.now() });
+  }, []);
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(undefined), 3000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+  const lastLoadError = useRef("");
   const sequence = useRef(0),
     locked = useRef(false);
   const refresh = useCallback(async () => {
     const n = ++sequence.current;
     const r = await fetch("/api/wallet", { cache: "no-store" });
-    if (!r.ok) throw Error("Could not load wallet.");
+    if (!r.ok)
+      throw Error("Wallet temporarily unavailable. Please retry shortly.");
     const d: Data = await r.json();
     if (n === sequence.current) {
       setData(d);
       setError("");
+      lastLoadError.current = "";
     }
     return d;
   }, []);
   useEffect(() => {
-    const read = () => refresh().catch((e) => setError(e.message));
+    const read = () =>
+      refresh().catch((e) => {
+        setError(e.message);
+        if (lastLoadError.current !== e.message) notify(e.message, "error");
+        lastLoadError.current = e.message;
+      });
     read();
     const timer = setInterval(read, 4000);
     return () => clearInterval(timer);
-  }, [refresh]);
+  }, [refresh, notify]);
   async function run(fn: () => Promise<void>) {
     if (locked.current) return;
     locked.current = true;
@@ -97,7 +118,7 @@ export default function Page() {
       await fn();
       await refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Request failed.");
+      notify(e instanceof Error ? e.message : "Request failed.", "error");
     } finally {
       locked.current = false;
       setBusy(false);
@@ -123,9 +144,10 @@ export default function Page() {
       if (!intent) return;
       setLast(intent);
       const r = await send(intent);
-      setMessage(
+      notify(
         (r.replay ? "Stored receipt replayed. " : "") +
           (r.ok ? "Payment recorded · " + r.id.slice(0, 8) : r.error),
+        r.ok ? "success" : "error",
       );
       if (r.ok) setAmount("");
     });
@@ -167,7 +189,7 @@ export default function Page() {
         after.audit.ok &&
         after.users.find((u) => u.id === account)!.balance_paise ===
           start - expected * 10000;
-      setMessage(
+      notify(
         (pass ? "PASS" : "FAIL") +
           " · " +
           ids.size +
@@ -176,6 +198,7 @@ export default function Page() {
           " replays · " +
           (20 - ids.size) +
           " declined",
+        pass ? "success" : "error",
       );
     });
   }
@@ -186,6 +209,28 @@ export default function Page() {
   const related = new Set(history.map((t) => t.id));
   return (
     <main>
+      {toast && (
+        <div
+          key={toast.id}
+          className={"toast " + toast.kind}
+          role={toast.kind === "error" ? "alert" : "status"}
+        >
+          <span className="toast-icon" aria-hidden="true">
+            {toast.kind === "error" ? "!" : "✓"}
+          </span>
+          <div>
+            <b>{toast.kind === "error" ? "Action needed" : "All set"}</b>
+            <p>{toast.text}</p>
+          </div>
+          <button
+            aria-label="Dismiss notification"
+            onClick={() => setToast(undefined)}
+          >
+            ×
+          </button>
+          <div className="toast-timer" />
+        </div>
+      )}
       <header>
         <strong className="brand">
           <i>m</i> Mintbook
@@ -222,15 +267,26 @@ export default function Page() {
         )}
       </div>
       {error && (
-        <p role="alert">
+        <div className="connection-error">
           {error}{" "}
-          <button onClick={() => refresh().catch((e) => setError(e.message))}>
+          <button
+            onClick={() => refresh().catch((e) => notify(e.message, "error"))}
+          >
             Retry
           </button>
-        </p>
+        </div>
       )}
       {!user || !data ? (
-        <p>Loading wallet…</p>
+        <section className="loading-state">
+          <h3>
+            {error ? "Wallet connection interrupted" : "Opening your wallet…"}
+          </h3>
+          <p>
+            {error
+              ? "Your balances will appear when the connection is restored."
+              : "Loading balances and recent activity."}
+          </p>
+        </section>
       ) : (
         <>
           <div className="grid gap-5 md:grid-cols-2">
@@ -320,10 +376,11 @@ export default function Page() {
               onClick={() =>
                 run(async () => {
                   const d = await refresh();
-                  setMessage(
+                  notify(
                     d.audit.ok
                       ? "Audit passed. Every ledger pair and wallet balance reconciles."
                       : "Audit failed.",
+                    d.audit.ok ? "success" : "error",
                   );
                 })
               }
@@ -332,7 +389,7 @@ export default function Page() {
             </button>
           </aside>
           <div role="status" className="status">
-            {message}
+            {busy ? message || "Processing request…" : ""}
           </div>
           <section>
             <h3>Account activity</h3>
