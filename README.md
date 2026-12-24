@@ -33,13 +33,13 @@ One instance owns `/var/data/wallet.sqlite`. Its WAL files stay on the same disk
 
 Choose **+ New wallet** to create a personal or merchant account. Names accept 2–60 characters. Handles accept 3–24 letters, digits or underscores and are normalized to lowercase. New wallets start at ₹0 and become the active account immediately. Use Add Money to fund them. The API accepts account creation through `PUT /api/wallet` with `name`, `handle` and `type`, returning 409 for an existing handle.
 
-Pay Chai Shop ₹100 as Vaibhav. Replay the last request and check that the reference and balance stay the same. Switch to Chai Shop to see the credit. The ledger tab shows both sides of each transaction involving the selected wallet. Balances refresh after a write and every four seconds. Verify audit integrity checks the entire database in one read snapshot.
+Pay Chai Shop ₹100 as Vaibhav. Replay the last request and check that the reference and balance stay the same. Switch to Chai Shop to see the credit. On desktop, payment controls sit beside the activity table. Both history views show 10 payments per page, with the debit and credit entries together in the ledger view. Balances refresh after a write and every four seconds. Verify audit integrity checks the entire database in one read snapshot.
 
-The stress panel really moves demo money. It sends 20 distinct ₹100 payments to the displayed recipient and repeats each key once. With ₹500 available, expect five successful payments, fifteen declines and twenty replays. Run it without unrelated transfers from the selected account for a comparable before/after measurement.
+The **Run stress test** button in the top navigation really moves demo money. It sends 20 distinct ₹100 payments to the displayed recipient and repeats each key once. With ₹500 available, expect five successful payments, fifteen declines and twenty replays. Run it without unrelated transfers from the selected account for a comparable before/after measurement. Success and error notifications appear for three seconds with an expiry bar.
 
 ## Architecture and HTTP contract
 
-`app/page.tsx` handles account selection, forms, polling and the stress run. `app/api/wallet/route.ts` exposes a same-origin GET snapshot and POST payment endpoint. `lib/wallet.mjs` owns schema creation, seeds, payment posting and reconciliation. The service is plain JavaScript so the Node test runner can exercise the same code as Next.js directly.
+`app/page.tsx` handles account selection, wallet creation, forms, polling, paginated history and the stress run. `app/api/wallet/route.ts` exposes same-origin GET snapshot, POST payment and PUT wallet creation endpoints. `lib/wallet.mjs` owns schema creation, seeds, wallet creation, payment posting and reconciliation. The service is plain JavaScript so the Node test runner can exercise the same code as Next.js directly.
 
 POST to `/api/wallet` with JSON and an `Idempotency-Key` header. Use a new UUID for each intended payment and reuse it when retrying. Example transfer:
 
@@ -70,4 +70,4 @@ For 10 million users and a peak of 2,000 payments per second:
 - Publish committed events through a transactional outbox to Kafka. Notifications and analytics consume events asynchronously and deduplicate by event ID.
 - Reconcile daily from a consistent cutoff. Compare ledger legs, cached balances, bank clearing and bank statements. Route discrepancies to review and retain the reconciliation report.
 
-With more time I would paginate history, scope reads to an authenticated wallet, validate real bank settlement callbacks, and benchmark hot merchant accounts. The demo intentionally lets reviewers act as any account.
+With more time I would add server-side history pagination, scope reads to an authenticated wallet, validate real bank settlement callbacks, and benchmark hot merchant accounts. The current pagination limits displayed rows while the snapshot API sends the full history. The demo lets reviewers act as any account.
