@@ -31,6 +31,8 @@ One instance owns `/var/data/wallet.sqlite`. Its WAL files stay on the same disk
 
 ## Try the demo
 
+Choose **+ New wallet** to create a personal or merchant account. Names accept 2–60 characters. Handles accept 3–24 letters, digits or underscores and are normalized to lowercase. New wallets start at ₹0 and become the active account immediately. Use Add Money to fund them. The API accepts account creation through `PUT /api/wallet` with `name`, `handle` and `type`, returning 409 for an existing handle.
+
 Pay Chai Shop ₹100 as Vaibhav. Replay the last request and check that the reference and balance stay the same. Switch to Chai Shop to see the credit. The ledger tab shows both sides of each transaction involving the selected wallet. Balances refresh after a write and every four seconds. Verify audit integrity checks the entire database in one read snapshot.
 
 The stress panel really moves demo money. It sends 20 distinct ₹100 payments to the displayed recipient and repeats each key once. With ₹500 available, expect five successful payments, fifteen declines and twenty replays. Run it without unrelated transfers from the selected account for a comparable before/after measurement.

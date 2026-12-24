@@ -59,6 +59,10 @@ async function send({ key, payment }: Intent) {
   };
 }
 export default function Page() {
+  const [creating, setCreating] = useState(false);
+  const [newName, setNewName] = useState(""),
+    [newHandle, setNewHandle] = useState(""),
+    [newType, setNewType] = useState("user");
   const [data, setData] = useState<Data>(),
     [account, choose] = useState("vaibhav"),
     [mode, setMode] = useState("TRANSFER");
@@ -240,9 +244,15 @@ export default function Page() {
       )}
       <header>
         <strong className="brand">
-          <i>m</i> Mintbook
+          <img src="/icon.png" width="36" height="36" alt="" /> Mintbook
         </strong>
-        <span>Digital wallet</span>
+        <button
+          disabled={busy}
+          onClick={() => setCreating(!creating)}
+          aria-expanded={creating}
+        >
+          + New wallet
+        </button>
       </header>
       <div className="heading">
         <div>
@@ -274,6 +284,84 @@ export default function Page() {
           </label>
         )}
       </div>
+      {creating && (
+        <section className="new-wallet">
+          <h3>Create a wallet</h3>
+          <p>Start at ₹0. Add demo funds after creating your wallet.</p>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              run(async () => {
+                const r = await fetch("/api/wallet", {
+                  method: "PUT",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    name: newName,
+                    handle: newHandle,
+                    type: newType,
+                  }),
+                });
+                const result = await r.json();
+                if (!r.ok) throw Error(result.error);
+                await refresh();
+                choose(result.id);
+                setPage(1);
+                setLast(undefined);
+                setAmount("");
+                setMode("TOPUP");
+                setCreating(false);
+                setNewName("");
+                setNewHandle("");
+                notify("Wallet created. Add funds to get started.");
+              });
+            }}
+          >
+            <div className="fields">
+              <label>
+                Name
+                <input
+                  autoFocus
+                  required
+                  minLength={2}
+                  maxLength={60}
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                />
+              </label>
+              <label>
+                Handle
+                <input
+                  required
+                  placeholder="e.g. kavya"
+                  pattern="@?[a-zA-Z0-9_]{3,24}"
+                  value={newHandle}
+                  onChange={(e) => setNewHandle(e.target.value)}
+                />
+              </label>
+              <label>
+                Wallet type
+                <select
+                  value={newType}
+                  onChange={(e) => setNewType(e.target.value)}
+                >
+                  <option value="user">Personal</option>
+                  <option value="merchant">Merchant</option>
+                </select>
+              </label>
+            </div>
+            <button className="primary" disabled={busy}>
+              Create wallet
+            </button>
+            <button
+              className="link"
+              type="button"
+              onClick={() => setCreating(false)}
+            >
+              Cancel
+            </button>
+          </form>
+        </section>
+      )}
       {error && (
         <div className="connection-error">
           {error}{" "}

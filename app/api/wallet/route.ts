@@ -1,4 +1,9 @@
-import { openWallet, post, snapshot } from "../../../lib/wallet.mjs";
+import {
+  openWallet,
+  post,
+  snapshot,
+  createWallet,
+} from "../../../lib/wallet.mjs";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 let connection: ReturnType<typeof openWallet>;
@@ -34,6 +39,21 @@ export async function POST(req: Request) {
       status: result.status,
       headers: { "Idempotency-Replayed": String("replayed" in result) },
     });
+  } catch (error) {
+    return unavailable(error);
+  }
+}
+
+export async function PUT(req: Request) {
+  try {
+    let body;
+    try {
+      body = await req.json();
+    } catch {
+      return Response.json({ error: "Invalid JSON." }, { status: 400 });
+    }
+    const result = createWallet(db(), body);
+    return Response.json(result.body, { status: result.status });
   } catch (error) {
     return unavailable(error);
   }
