@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: digital-wallet
+    runtime: node
+    plan: starter
+    branch: main
+    numInstances: 1
+    buildCommand: npm ci --include=dev --include=optional && npm test && npm run build
+    startCommand: npm start -- --hostname 0.0.0.0 --port "$PORT"
+    healthCheckPath: /
+    disk:
+      name: wallet-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: WALLET_DB
+        value: /var/data/wallet.sqlite
+      - key: NODE_VERSION
+        value: 24.13.0

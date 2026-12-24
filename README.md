@@ -21,6 +21,12 @@ npm start
 
 Tests use an isolated temporary database and five worker threads with separate connections. They race duplicate requests, 25 debits against a ₹500 wallet and transfers in both directions. The production server requires a writable, persistent volume shared by threads on one host. Vercel's ephemeral function filesystem cannot provide this durability. Use a persistent Node host for this SQLite version.
 
+## Deploy to Render
+
+In Render, choose **New → Blueprint**, connect this repository and review the paid Starter service and 1 GB disk before applying. The root `render.yaml` selects Node 24.13.0, tests and builds the app, then starts Next.js on Render's assigned port.
+
+One instance owns `/var/data/wallet.sqlite`. Its WAL files stay on the same disk. To check persistence, record a demo payment, restart the service and verify the reference still appears and the audit passes.
+
 ## Try the demo
 
 Pay Chai Shop ₹100 as Vaibhav. Replay the last request and check that the reference and balance stay the same. Switch to Chai Shop to see the credit. The ledger tab shows both sides of each transaction involving the selected wallet. Balances refresh after a write and every four seconds. Verify audit integrity checks the entire database in one read snapshot.
