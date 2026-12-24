@@ -439,3 +439,72 @@ tbody tr:hover {
     align-items: stretch;
   }
 }
+
+.wallet-workspace {
+  display: grid;
+  gap: 20px;
+  align-items: start;
+}
+.wallet-controls,
+.activity-panel {
+  min-width: 0;
+}
+.money-controls {
+  display: grid;
+  gap: 20px;
+}
+@media (min-width: 1024px) {
+  main {
+    max-width: 1480px;
+  }
+  .wallet-workspace {
+    grid-template-columns: minmax(340px, 0.85fr) minmax(0, 1.4fr);
+  }
+  .wallet-controls {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .activity-panel {
+    grid-column: 2;
+    grid-row: 1;
+    position: sticky;
+    top: 20px;
+  }
+  .activity-panel .scroll {
+    max-height: calc(100vh - 360px);
+    min-height: 180px;
+    overflow: auto;
+  }
+  .activity-panel th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+  .balance {
+    min-height: 210px;
+  }
+  .wallet-controls aside {
+    align-items: flex-start;
+    flex-direction: column;
+    margin-bottom: 0;
+  }
+}
+
+.nav-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.activity-panel .tabs {
+  margin-bottom: 20px;
+}
+@media (max-width: 600px) {
+  header {
+    flex-wrap: wrap;
+  }
+  .nav-actions {
+    margin-left: auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}

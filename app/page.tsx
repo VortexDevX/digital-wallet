@@ -246,13 +246,30 @@ export default function Page() {
         <strong className="brand">
           <img src="/icon.png" width="36" height="36" alt="" /> Mintbook
         </strong>
-        <button
-          disabled={busy}
-          onClick={() => setCreating(!creating)}
-          aria-expanded={creating}
-        >
-          + New wallet
-        </button>
+        <div className="nav-actions">
+          <button
+            disabled={busy}
+            onClick={() => setCreating(!creating)}
+            aria-expanded={creating}
+          >
+            + New wallet
+          </button>
+          <button
+            disabled={busy || !user}
+            onClick={stress}
+            title={
+              user
+                ? "20 × ₹100 from " +
+                  user.name +
+                  " to " +
+                  name(recipient) +
+                  ", with duplicate retries. Uses demo funds."
+                : "Load a wallet to run the test"
+            }
+          >
+            Run stress test
+          </button>
+        </div>
       </header>
       <div className="heading">
         <div>
@@ -385,205 +402,199 @@ export default function Page() {
         </section>
       ) : (
         <>
-          <div className="grid gap-5 md:grid-cols-2">
-            <section className="balance">
-              <small>AVAILABLE BALANCE</small>
-              <h2>{money(user.balance_paise)}</h2>
-              <div className="owner">
-                <b>{user.name}</b>
-                <span>
-                  {user.handle} · {user.type}
-                </span>
+          <div className="wallet-workspace">
+            <div className="wallet-controls">
+              <div className="money-controls">
+                <section className="balance">
+                  <small>AVAILABLE BALANCE</small>
+                  <h2>{money(user.balance_paise)}</h2>
+                  <div className="owner">
+                    <b>{user.name}</b>
+                    <span>
+                      {user.handle} · {user.type}
+                    </span>
+                  </div>
+                </section>
+                <section>
+                  <div className="tabs">
+                    {[
+                      ["TRANSFER", "Pay User/Shop"],
+                      ["TOPUP", "Add Money"],
+                    ].map(([v, l]) => (
+                      <button
+                        key={v}
+                        aria-pressed={mode === v}
+                        onClick={() => setMode(v)}
+                      >
+                        {l}
+                      </button>
+                    ))}
+                  </div>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      submit();
+                    }}
+                  >
+                    <div className="fields">
+                      <label>
+                        Amount (₹)
+                        <input
+                          required
+                          inputMode="decimal"
+                          placeholder="0.00"
+                          value={amount}
+                          onChange={(e) => setAmount(e.target.value)}
+                        />
+                      </label>
+                      {mode === "TRANSFER" && (
+                        <label>
+                          Recipient
+                          <select
+                            value={recipient}
+                            onChange={(e) => setRecipient(e.target.value)}
+                          >
+                            {data.users
+                              .filter((u) => u.id !== account)
+                              .map((u) => (
+                                <option value={u.id} key={u.id}>
+                                  {u.name}
+                                </option>
+                              ))}
+                          </select>
+                        </label>
+                      )}
+                    </div>
+                    <button className="primary" disabled={busy}>
+                      {mode === "TOPUP" ? "Add demo funds" : "Send payment"} →
+                    </button>
+                  </form>
+                  <button
+                    className="link"
+                    disabled={!last || busy}
+                    onClick={() => submit(true)}
+                  >
+                    ↻ Replay last request
+                  </button>
+                </section>
               </div>
-            </section>
-            <section>
+              <aside>
+                <div>
+                  <b>
+                    {data.audit.ok ? "✓ Ledger reconciled" : "Audit mismatch"}
+                  </b>
+                  <p>
+                    {money(data.audit.balances)} across wallets ·{" "}
+                    {money(data.audit.deposits)} deposited
+                  </p>
+                </div>
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    run(async () => {
+                      const d = await refresh();
+                      notify(
+                        d.audit.ok
+                          ? "Audit passed. Every ledger pair and wallet balance reconciles."
+                          : "Audit failed.",
+                        d.audit.ok ? "success" : "error",
+                      );
+                    })
+                  }
+                >
+                  Verify audit integrity
+                </button>
+              </aside>
+              <div role="status" className="status">
+                {busy ? message || "Processing request…" : ""}
+              </div>
+            </div>
+            <section className="activity-panel">
+              <h3>Account activity</h3>
               <div className="tabs">
-                {[
-                  ["TRANSFER", "Pay User/Shop"],
-                  ["TOPUP", "Add Money"],
-                ].map(([v, l]) => (
+                {["Transactions", "Double-entry ledger"].map((v) => (
                   <button
                     key={v}
-                    aria-pressed={mode === v}
-                    onClick={() => setMode(v)}
+                    aria-pressed={view === v}
+                    onClick={() => setView(v)}
                   >
-                    {l}
+                    {v}
                   </button>
                 ))}
               </div>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  submit();
-                }}
-              >
-                <div className="fields">
-                  <label>
-                    Amount (₹)
-                    <input
-                      required
-                      inputMode="decimal"
-                      placeholder="0.00"
-                      value={amount}
-                      onChange={(e) => setAmount(e.target.value)}
-                    />
-                  </label>
-                  {mode === "TRANSFER" && (
-                    <label>
-                      Recipient
-                      <select
-                        value={recipient}
-                        onChange={(e) => setRecipient(e.target.value)}
-                      >
-                        {data.users
-                          .filter((u) => u.id !== account)
-                          .map((u) => (
-                            <option value={u.id} key={u.id}>
-                              {u.name}
-                            </option>
+              <div className="scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      {(view === "Transactions"
+                        ? ["Payment", "UTC time", "Amount", "Reference"]
+                        : [
+                            "Account",
+                            "Entry",
+                            "Amount",
+                            "Balance after",
+                            "Reference",
+                          ]
+                      ).map((v) => (
+                        <th key={v}>{v}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {view === "Transactions"
+                      ? visibleHistory.map((t) => (
+                          <tr key={t.id}>
+                            <td>
+                              {name(t.from_user_id)} → {name(t.to_user_id)}
+                            </td>
+                            <td>{t.created_at}</td>
+                            <td>{money(t.amount_paise)}</td>
+                            <td title={t.id}>{t.id.slice(0, 8)}</td>
+                          </tr>
+                        ))
+                      : data.ledger
+                          .filter((e) => related.has(e.transaction_id))
+                          .map((e) => (
+                            <tr key={e.id}>
+                              <td>{name(e.user_id)}</td>
+                              <td>{e.direction}</td>
+                              <td>{money(e.amount_paise)}</td>
+                              <td>{money(e.balance_after_paise)}</td>
+                              <td>{e.transaction_id.slice(0, 8)}</td>
+                            </tr>
                           ))}
-                      </select>
-                    </label>
-                  )}
-                </div>
-                <button className="primary" disabled={busy}>
-                  {mode === "TOPUP" ? "Add demo funds" : "Send payment"} →
-                </button>
-              </form>
-              <button
-                className="link"
-                disabled={!last || busy}
-                onClick={() => submit(true)}
-              >
-                ↻ Replay last request
-              </button>
+                  </tbody>
+                </table>
+              </div>
+              {history.length > 0 && (
+                <nav className="pagination" aria-label="Payment history pages">
+                  <span>
+                    {(currentPage - 1) * 10 + 1}–
+                    {Math.min(currentPage * 10, history.length)} of{" "}
+                    {history.length} payments
+                  </span>
+                  <div>
+                    <button
+                      disabled={currentPage === 1}
+                      onClick={() => setPage(currentPage - 1)}
+                    >
+                      Previous
+                    </button>
+                    <span aria-live="polite">
+                      Page {currentPage} of {pageCount}
+                    </span>
+                    <button
+                      disabled={currentPage === pageCount}
+                      onClick={() => setPage(currentPage + 1)}
+                    >
+                      Next
+                    </button>
+                  </div>
+                </nav>
+              )}
+              {!history.length && <p>No activity for this wallet yet.</p>}
             </section>
           </div>
-          <aside>
-            <div>
-              <b>{data.audit.ok ? "✓ Ledger reconciled" : "Audit mismatch"}</b>
-              <p>
-                {money(data.audit.balances)} across wallets ·{" "}
-                {money(data.audit.deposits)} deposited
-              </p>
-            </div>
-            <button
-              disabled={busy}
-              onClick={() =>
-                run(async () => {
-                  const d = await refresh();
-                  notify(
-                    d.audit.ok
-                      ? "Audit passed. Every ledger pair and wallet balance reconciles."
-                      : "Audit failed.",
-                    d.audit.ok ? "success" : "error",
-                  );
-                })
-              }
-            >
-              Verify audit integrity
-            </button>
-          </aside>
-          <div role="status" className="status">
-            {busy ? message || "Processing request…" : ""}
-          </div>
-          <section>
-            <h3>Account activity</h3>
-            <div className="tabs">
-              {["Transactions", "Double-entry ledger"].map((v) => (
-                <button
-                  key={v}
-                  aria-pressed={view === v}
-                  onClick={() => setView(v)}
-                >
-                  {v}
-                </button>
-              ))}
-            </div>
-            <div className="scroll">
-              <table>
-                <thead>
-                  <tr>
-                    {(view === "Transactions"
-                      ? ["Payment", "UTC time", "Amount", "Reference"]
-                      : [
-                          "Account",
-                          "Entry",
-                          "Amount",
-                          "Balance after",
-                          "Reference",
-                        ]
-                    ).map((v) => (
-                      <th key={v}>{v}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {view === "Transactions"
-                    ? visibleHistory.map((t) => (
-                        <tr key={t.id}>
-                          <td>
-                            {name(t.from_user_id)} → {name(t.to_user_id)}
-                          </td>
-                          <td>{t.created_at}</td>
-                          <td>{money(t.amount_paise)}</td>
-                          <td title={t.id}>{t.id.slice(0, 8)}</td>
-                        </tr>
-                      ))
-                    : data.ledger
-                        .filter((e) => related.has(e.transaction_id))
-                        .map((e) => (
-                          <tr key={e.id}>
-                            <td>{name(e.user_id)}</td>
-                            <td>{e.direction}</td>
-                            <td>{money(e.amount_paise)}</td>
-                            <td>{money(e.balance_after_paise)}</td>
-                            <td>{e.transaction_id.slice(0, 8)}</td>
-                          </tr>
-                        ))}
-                </tbody>
-              </table>
-            </div>
-            {history.length > 0 && (
-              <nav className="pagination" aria-label="Payment history pages">
-                <span>
-                  {(currentPage - 1) * 10 + 1}–
-                  {Math.min(currentPage * 10, history.length)} of{" "}
-                  {history.length} payments
-                </span>
-                <div>
-                  <button
-                    disabled={currentPage === 1}
-                    onClick={() => setPage(currentPage - 1)}
-                  >
-                    Previous
-                  </button>
-                  <span aria-live="polite">
-                    Page {currentPage} of {pageCount}
-                  </span>
-                  <button
-                    disabled={currentPage === pageCount}
-                    onClick={() => setPage(currentPage + 1)}
-                  >
-                    Next
-                  </button>
-                </div>
-              </nav>
-            )}
-            {!history.length && <p>No activity for this wallet yet.</p>}
-          </section>
-          <aside>
-            <div>
-              <b>Stress test panel</b>
-              <p>
-                Send 20 × ₹100 from {user.name} to {name(recipient)}, each with
-                one duplicate retry. Uses demo funds.
-              </p>
-            </div>
-            <button disabled={busy} onClick={stress}>
-              Run stress test
-            </button>
-          </aside>
         </>
       )}
     </main>
