@@ -206,7 +206,14 @@ export default function Page() {
     data?.transactions.filter(
       (t) => t.from_user_id === account || t.to_user_id === account,
     ) || [];
-  const related = new Set(history.map((t) => t.id));
+  const [page, setPage] = useState(1);
+  const pageCount = Math.max(1, Math.ceil(history.length / 10));
+  const currentPage = Math.min(page, pageCount);
+  const visibleHistory = history.slice(
+    (currentPage - 1) * 10,
+    currentPage * 10,
+  );
+  const related = new Set(visibleHistory.map((t) => t.id));
   return (
     <main>
       {toast && (
@@ -250,6 +257,7 @@ export default function Page() {
               value={account}
               onChange={(e) => {
                 choose(e.target.value);
+                setPage(1);
                 setRecipient(
                   data.users.find((u) => u.id !== e.target.value)!.id,
                 );
@@ -424,7 +432,7 @@ export default function Page() {
                 </thead>
                 <tbody>
                   {view === "Transactions"
-                    ? history.map((t) => (
+                    ? visibleHistory.map((t) => (
                         <tr key={t.id}>
                           <td>
                             {name(t.from_user_id)} → {name(t.to_user_id)}
@@ -448,6 +456,32 @@ export default function Page() {
                 </tbody>
               </table>
             </div>
+            {history.length > 0 && (
+              <nav className="pagination" aria-label="Payment history pages">
+                <span>
+                  {(currentPage - 1) * 10 + 1}–
+                  {Math.min(currentPage * 10, history.length)} of{" "}
+                  {history.length} payments
+                </span>
+                <div>
+                  <button
+                    disabled={currentPage === 1}
+                    onClick={() => setPage(currentPage - 1)}
+                  >
+                    Previous
+                  </button>
+                  <span aria-live="polite">
+                    Page {currentPage} of {pageCount}
+                  </span>
+                  <button
+                    disabled={currentPage === pageCount}
+                    onClick={() => setPage(currentPage + 1)}
+                  >
+                    Next
+                  </button>
+                </div>
+              </nav>
+            )}
             {!history.length && <p>No activity for this wallet yet.</p>}
           </section>
           <aside>

@@ -400,3 +400,28 @@ tbody tr:hover {
     align-items: flex-start;
   }
 }
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 20px;
+  font-size: 13px;
+  color: #52665e;
+}
+.pagination div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+@media (max-width: 600px) {
+  .pagination {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .pagination div {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
