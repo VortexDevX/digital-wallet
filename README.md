@@ -1,0 +1,63 @@
+# Mintbook · Digital Wallet
+
+A demo wallet for sending rupees between people and shops. Switch accounts to see both sides of a payment. Bank top-ups simulate incoming money. The app never contacts a real bank.
+
+## Run locally
+
+Use Node.js 24 LTS and npm. From the repository root:
+
+```sh
+npm install
+npm run dev
+```
+
+Open http://localhost:3000. The first wallet request creates `data/wallet.sqlite` and seeds Vaibhav (₹5,000), Aarav (₹2,000), Priya (₹1,500) and Chai Shop (₹0). Every opening deposit has a receipt and two ledger entries. Optional: copy `.env.example` to `.env.local` to change the database path.
+
+```sh
+npm test
+npm run build
+npm start
+```
+
+Tests use an isolated temporary database and five worker threads with separate connections. They race duplicate requests, 25 debits against a ₹500 wallet and transfers in both directions. The production server requires a writable, persistent volume shared by threads on one host. Vercel's ephemeral function filesystem cannot provide this durability. Use a persistent Node host for this SQLite version.
+
+## Try the demo
+
+Pay Chai Shop ₹100 as Vaibhav. Replay the last request and check that the reference and balance stay the same. Switch to Chai Shop to see the credit. The ledger tab shows both sides of each transaction involving the selected wallet. Balances refresh after a write and every four seconds. Verify audit integrity checks the entire database in one read snapshot.
+
+The stress panel really moves demo money. It sends 20 distinct ₹100 payments to the displayed recipient and repeats each key once. With ₹500 available, expect five successful payments, fifteen declines and twenty replays. Run it without unrelated transfers from the selected account for a comparable before/after measurement.
+
+## Architecture and HTTP contract
+
+`app/page.tsx` handles account selection, forms, polling and the stress run. `app/api/wallet/route.ts` exposes a same-origin GET snapshot and POST payment endpoint. `lib/wallet.mjs` owns schema creation, seeds, payment posting and reconciliation. The service is plain JavaScript so the Node test runner can exercise the same code as Next.js directly.
+
+POST to `/api/wallet` with JSON and an `Idempotency-Key` header. Use a new UUID for each intended payment and reuse it when retrying. Example transfer:
+
+```json
+{
+  "type": "TRANSFER",
+  "from": "vaibhav",
+  "to": "chai",
+  "amount_paise": 10000,
+  "note": "Tea for the team"
+}
+```
+
+For a deposit, use `TOPUP` and omit `from`. Monetary values are integer paise. The client splits decimal input into rupees and paise before sending it. The API rejects malformed input (400), unknown accounts (404), key reuse with a changed payload (409), and invalid amounts, self-payments or insufficient funds (422).
+
+A write takes SQLite's immediate transaction lock before looking up the request key. The service hashes the sorted payload, checks funds, changes balances, appends two entries and saves the HTTP receipt in the same commit. A matching retry returns the original body and status with `Idempotency-Replayed: true`. Business declines are also remembered. A lock timeout returns 503 and can be retried with the same key.
+
+The bank clearing leg has a null wallet ID and a running negative balance. Each deposit increases the sum of wallet balances while each transfer preserves it. Reconciliation verifies deposit totals, both legs of each transaction, running ledger balances and each wallet's closing balance. SQLite triggers prevent ledger edits and deletes. WAL allows snapshot readers while writes serialize.
+
+## Design Note
+
+For 10 million users and a peak of 2,000 payments per second:
+
+- Start with PostgreSQL, then partition by account ID using Citus when benchmarks justify it. Co-locate an account and its entries. Use distributed atomic commits for cross-shard transfers.
+- Lock both wallet rows with ordered `SELECT ... FOR UPDATE` by account ID. Check funds after acquiring both locks, then post both legs in one transaction. Bound and retry contention failures.
+- Cache completed receipts in Redis. Keep the unique idempotency key, payload hash and response in the authoritative database transaction so cache loss cannot repeat a payment.
+- Keep immutable double-entry postings in integer paise. Assign each payment a stable reference and correct mistakes through linked reversal entries.
+- Publish committed events through a transactional outbox to Kafka. Notifications and analytics consume events asynchronously and deduplicate by event ID.
+- Reconcile daily from a consistent cutoff. Compare ledger legs, cached balances, bank clearing and bank statements. Route discrepancies to review and retain the reconciliation report.
+
+With more time I would paginate history, scope reads to an authenticated wallet, validate real bank settlement callbacks, and benchmark hot merchant accounts. The demo intentionally lets reviewers act as any account.
